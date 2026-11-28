@@ -25,18 +25,18 @@
 
 ```mermaid
 flowchart LR
-    A[Daily 08:00] --> B[Fetch Google / Meta / LinkedIn<br/>(stub nodes)]
-    B --> C[Compute Totals<br/>in code]
-    C --> D{Already sent today?}
-    D -- yes --> E[Log skipped]
-    D -- no --> F[AI summary<br/>validated]
-    F --> G[Send report + log]
-    H[New lead form] --> I[Validate + normalise]
-    I --> J{Dedupe on<br/>phone / email}
-    J -- duplicate --> K[Log duplicate]
-    J -- new --> L[Weighted round-robin<br/>assign rep]
-    L --> M[AI note<br/>validated]
-    M --> N[Log lead + alert rep]
+    A["Daily 08:00"] --> B["Fetch Google / Meta / LinkedIn<br/>(stub nodes)"]
+    B --> C["Compute Totals<br/>in code"]
+    C --> D{"Already sent today?"}
+    D -- yes --> E["Log skipped"]
+    D -- no --> F["AI summary<br/>validated"]
+    F --> G["Send report + log"]
+    H["New lead form"] --> I["Validate + normalise"]
+    I --> J{"Dedupe on<br/>phone / email"}
+    J -- duplicate --> K["Log duplicate"]
+    J -- new --> L["Weighted round-robin<br/>assign rep"]
+    L --> M["AI note<br/>validated"]
+    M --> N["Log lead + alert rep"]
 ```
 
 ### Workflow 1 — Lead Intake + Round-Robin Assignment (`workflow-lead-intake.json`, 26 nodes)
