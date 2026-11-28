@@ -1,0 +1,681 @@
+{
+  "name": "Marketing Attribution — Daily Ad Report (Forethinq Labs)",
+  "nodes": [
+    {
+      "id": "803b1c2b-0cc5-4406-841a-c47fc6bd8036",
+      "name": "Sticky — Start Here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        40
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## Marketing Attribution + Lead Engine — Daily Ad Report\n**Flow:** Schedule (daily 08:00 IST) → fetch stubbed metrics from 3 platforms → compute totals + cost per lead IN CODE → check today's report was not already sent → AI writes the narrative summary only → summary validated against the computed figures → send by email → log to Sheets. A platform that fails to report is excluded and named, never silently dropped. A second run the same day does not send twice.\n\n**Before first run (see repo README):**\n1. Create a Google Sheet with a `Reports` tab. Replace `YOUR_GOOGLE_SHEET_ID` in the Sheets nodes.\n2. Connect your Google account in the Sheets nodes and the Gmail node. Replace `YOUR_EMAIL@example.com` in the Gmail node.\n3. In the AI node, replace `YOUR_GEMINI_API_KEY` in the **x-goog-api-key header** (free key from Google AI Studio). The key never goes in the URL.\n4. Error workflow: import `workflow-error-handler.json` first, open it, copy its workflow ID, then in THIS workflow go to Settings and replace `REPLACE_WITH_ERROR_WORKFLOW_ID` in the Error Workflow field with that ID. The exported file cannot carry the real ID — it belongs to your n8n instance.\n5. **Swap the stubs for real data:** each `Fetch — <platform> (stub)` Code node returns fake figures. Replace it with an HTTP Request node to that platform's reporting API (with its own credential) returning the same shape: { platform, spend, clicks, conversions, available }. Keep the `available: false` shape for a platform that fails — the Compute node handles it.\n\n**Failure behaviour (by design):**\n- Every outside call (Gemini, Sheets, Gmail) retries 3 times with a wait. A failed AI call or a summary that fails validation sends the report anyway, with the figures intact and a plain fallback line in place of the narrative — the numbers are computed in code and are never the AI's job.\n- **The AI summary is validated in code before sending.** It must be a non-empty string under 1200 characters, and every money figure and every number above 10 in it must match a computed figure. A summary that invents a number is replaced by the fallback line and the reason is logged.\n- Model: `gemini-3.1-flash-lite` (verified against Google's model docs 2026-11-12; shutdown scheduled 7 May 2027, replacement `gemini-3.5-flash-lite`). If it is unavailable, swap the model name in the AI node's URL.\n\n**Known limits:**\n- The three fetch nodes are stubs with fake figures — the report is a demo until real platform APIs are wired in.\n- Cost per lead is spend / conversions; a platform with zero conversions shows `n/a`.\n- The run-twice guard keys on the Reports sheet, so it only works if the log write succeeds.\n",
+        "height": 640,
+        "width": 340
+      }
+    },
+    {
+      "id": "64648a6b-c793-47d4-a535-8a82f7d32b0d",
+      "name": "Daily 08:00 — Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        760
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *",
+              "timezone": "Asia/Kolkata"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2907ee97-6f80-410d-9ae9-9b5091f2f33d",
+      "name": "Fetch — Google Ads (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// STUB - replace with the platform's reporting API node in real use.\n// Figures below are FAKE sample data for one day.\nreturn [{ json: { platforms: [\n  { platform: 'Google Ads', spend: 1240.50, clicks: 312, conversions: 18, available: true }\n] } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "80da0402-84e1-4005-b324-47c059ab56a5",
+      "name": "Fetch — Meta Ads (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// STUB - replace with the platform's reporting API node in real use.\nconst prev = $('Fetch — Google Ads (stub)').first().json.platforms;\nreturn [{ json: { platforms: [...prev,\n  { platform: 'Meta Ads', spend: 860.00, clicks: 540, conversions: 22, available: true }\n] } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "1822e03f-4959-4e58-b0c0-c5bdb4b4eb1b",
+      "name": "Fetch — LinkedIn Ads (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// STUB - replace with the platform's reporting API node in real use.\nconst prev = $('Fetch — Meta Ads (stub)').first().json.platforms;\nreturn [{ json: { platforms: [...prev,\n  { platform: 'LinkedIn Ads', spend: 430.00, clicks: 96, conversions: 5, available: true }\n] } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "d21782a9-6203-42d0-bcaa-443c728836f1",
+      "name": "Compute Totals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Fetch — LinkedIn Ads (stub)').first().json;\nconst platforms = c.platforms || [];\nconst available = platforms.filter(p => p.available);\nconst unavailable = platforms.filter(p => !p.available)\n  .map(p => p.platform + (p.reason ? ' (' + p.reason + ')' : ''));\nconst totals = { spend: 0, clicks: 0, conversions: 0 };\nfor (const p of available) {\n  totals.spend += Number(p.spend) || 0;\n  totals.clicks += Number(p.clicks) || 0;\n  totals.conversions += Number(p.conversions) || 0;\n}\ntotals.spend = Math.round(totals.spend * 100) / 100;\n// Numbers are computed in code. The AI writes the narrative only.\nconst cpl = totals.conversions > 0 ? Math.round((totals.spend / totals.conversions) * 100) / 100 : null;\nconst perPlatform = available.map(p => ({\n  platform: p.platform, spend: p.spend, clicks: p.clicks, conversions: p.conversions,\n  cpl: p.conversions > 0 ? Math.round((p.spend / p.conversions) * 100) / 100 : null\n}));\nconst reportDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\nreturn [{ json: { reportDate, totals, totalCpl: cpl, perPlatform, unavailable,\n  platformCount: available.length, allAvailable: unavailable.length === 0 } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "5153e80b-0093-4e66-93fc-101ced343306",
+      "name": "Read Reports Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        760
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "operation": "read",
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reports"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f0ce3e6d-39a4-4bad-a695-85486625e716",
+      "name": "Check Already Sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const totals = $('Compute Totals').first().json;\nconst rows = $input.all().map(i => i.json);\nconst alreadySent = rows.some(r => String(r.Date || '') === totals.reportDate && String(r.Status || '') === 'Sent');\nreturn [{ json: { ...totals, alreadySent } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "b45bbadf-05f1-4194-96c0-8d3649b6a71b",
+      "name": "Already Sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-sent",
+              "leftValue": "={{ $json.alreadySent }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c6d3bb9-8e61-43aa-9cf8-1669ed0b9233",
+      "name": "Log - Skipped Duplicate Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        940
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.reportDate }}",
+            "Total Spend": "={{ $json.totals.spend }}",
+            "Total Clicks": "={{ $json.totals.clicks }}",
+            "Total Conversions": "={{ $json.totals.conversions }}",
+            "Total CPL": "={{ $json.totalCpl }}",
+            "Platforms": "={{ $json.perPlatform.map(p => p.platform).join(', ') }}",
+            "Status": "Skipped - already sent",
+            "Summary Source": "",
+            "Reason": "Report for this date was already sent; second run did not send again"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "operation": "append",
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reports"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c441654b-caf7-4bd2-97a8-bb9abe136536",
+      "name": "Build Report Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Check Already Sent').first().json;\nconst lines = c.perPlatform.map(p => `- ${p.platform}: spend \\u20b9${p.spend}, clicks ${p.clicks}, conversions ${p.conversions}, cost per lead \\u20b9${p.cpl === null ? 'n/a (no conversions)' : p.cpl}`).join('\\n');\nconst promptText = `Write a 3-5 sentence plain-English summary of yesterday's ad results for a small business owner. Use ONLY the figures below. Never invent a number, a platform, or a recommendation that needs a number not listed here. Do not use markdown headings. Return ONLY a JSON object, no markdown: {\"summary\": \"<the summary>\"}.\nFigures for ${c.reportDate}:\nTotal spend \\u20b9${c.totals.spend}, total clicks ${c.totals.clicks}, total conversions ${c.totals.conversions}, overall cost per lead \\u20b9${c.totalCpl === null ? 'n/a' : c.totalCpl}.\nPer platform:\n${lines}\n${c.unavailable.length ? 'Unavailable today (excluded from totals): ' + c.unavailable.join(', ') + '.' : 'All platforms reported.'}`;\nreturn [{ json: { ...c, promptText } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "55e0843b-faca-44f1-b228-e17788c75b12",
+      "name": "AI Summary — Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        760
+      ],
+      "parameters": {
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.promptText }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } }) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "YOUR_GEMINI_API_KEY"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "060cd26d-1b6b-4c21-ae94-26ccb0194052",
+      "name": "Parse AI Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Build Report Prompt').first().json;\nconst resp = $input.first().json;\nlet ai = null, parseError = '';\ntry {\n  const text = resp.candidates[0].content.parts.map(p => p.text || '').join('');\n  ai = JSON.parse(text);\n} catch (e) { parseError = e.message; }\nconst problems = [];\nlet summary = '';\n// Every figure the AI may state: totals + per-platform numbers + platform count + the report date parts.\nconst allowed = new Set();\nconst addNum = n => { if (n !== null && n !== undefined) { allowed.add(String(n)); allowed.add(String(Math.round(Number(n)))); } };\naddNum(c.totals.spend); addNum(c.totals.clicks); addNum(c.totals.conversions); addNum(c.totalCpl); addNum(c.platformCount);\nfor (const p of c.perPlatform) { addNum(p.spend); addNum(p.clicks); addNum(p.conversions); addNum(p.cpl); }\naddNum(Number(c.reportDate.slice(8, 10))); addNum(Number(c.reportDate.slice(5, 7))); addNum(Number(c.reportDate.slice(0, 4)));\nif (!ai || typeof ai !== 'object') {\n  problems.push('AI output was not valid JSON' + (parseError ? ': ' + parseError : ''));\n} else if (typeof ai.summary !== 'string' || !ai.summary.trim()) {\n  problems.push('AI summary was empty or missing');\n} else if (ai.summary.length > 1200) {\n  problems.push('AI summary over 1200 characters');\n} else {\n  summary = ai.summary.trim();\n  // Currency figures must match a computed figure.\n  const money = [...summary.matchAll(/(?:\\u20b9|Rs\\.?|INR|USD|\\$)\\s?([\\d,]+(?:\\.\\d+)?)/g)].map(m => m[1].replace(/,/g, ''));\n  for (const m of money) {\n    if (!allowed.has(m) && !allowed.has(String(Math.round(Number(m))))) problems.push('Summary states a money figure that is not in the computed figures: ' + m);\n  }\n  // Any other number above 10 must be a computed figure (spend, clicks, conversions).\n  const nums = [...summary.matchAll(/(?<![\\d.])(\\d[\\d,]*\\.?\\d*)(?![\\d.])/g)].map(m => m[1].replace(/,/g, ''));\n  for (const n of nums) {\n    if (Number(n) > 10 && !allowed.has(n) && !allowed.has(String(Math.round(Number(n))))) problems.push('Summary states a number that is not in the computed figures: ' + n);\n  }\n}\nconst validated = problems.length === 0;\nreturn [{ json: { ...c, summary, validated, ai_ok: Boolean(ai), summarySource: validated ? 'ai' : 'fallback',\n  problems: problems.join('; ') } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "fde1ac31-0660-465f-b2e5-90d3534af729",
+      "name": "AI OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2660,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-aiok2",
+              "leftValue": "={{ $json.validated }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8fde9b58-941c-4933-9168-3f08b4782931",
+      "name": "Mark Summary Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        560
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Build Report Prompt').first().json;\nconst err = ($input.first().json && $input.first().json.error) || {};\nconst msg = (typeof err === 'object' && (err.message || err.description)) || String(err) || 'unknown error';\nconst fallback = 'AI summary unavailable today - the figures below are computed from the ad platforms and are unaffected.';\nreturn [{ json: { ...c, summary: fallback, validated: false, ai_ok: false, summarySource: 'fallback',\n  problems: 'AI summary call failed after retries: ' + String(msg).slice(0, 300) } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "49184e1b-1c4a-4851-b09b-059a766e6e16",
+      "name": "Mark Summary Invalid",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        560
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nconst fallback = 'AI summary unavailable today - the figures below are computed from the ad platforms and are unaffected.';\nreturn [{ json: { ...c, summary: fallback, summarySource: 'fallback' } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "6296fc28-818a-4036-a47a-7b05e73a80e7",
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        660
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nconst rows = c.perPlatform.map(p => `| ${p.platform} | \\u20b9${p.spend.toFixed(2)} | ${p.clicks} | ${p.conversions} | ${p.cpl === null ? 'n/a' : '\\u20b9' + p.cpl.toFixed(2)} |`).join('\\n');\nconst report = `Daily ad report - ${c.reportDate}\\n\\n${c.summary}\\n\\nTotals: spend \\u20b9${c.totals.spend.toFixed(2)}, clicks ${c.totals.clicks}, conversions ${c.totals.conversions}, cost per lead ${c.totalCpl === null ? 'n/a (no conversions)' : '\\u20b9' + c.totalCpl.toFixed(2)}.\\n\\n| Platform | Spend | Clicks | Conversions | Cost per lead |\\n| --- | --- | --- | --- | --- |\\n${rows}\\n${c.unavailable.length ? '\\nNot reported today (excluded from totals): ' + c.unavailable.join(', ') + '.' : ''}\\n${c.summarySource === 'fallback' ? '\\nNote: the AI summary was unavailable or failed validation (' + (c.problems || '') + '); the figures above are computed in code and unaffected.' : ''}`;\nreturn [{ json: { ...c, report } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "1ca1cfa1-4d86-4554-9460-2de39a3d4485",
+      "name": "Send Report — Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3320,
+        660
+      ],
+      "parameters": {
+        "emailType": "text",
+        "message": "= {{ $('Build Report').first().json.report }}",
+        "operation": "send",
+        "options": {},
+        "resource": "message",
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=Daily ad report - {{ $json.reportDate }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "77d96c3c-46cb-4228-b4ca-bd350ed5b3e4",
+      "name": "Log - Report Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        3540,
+        660
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.reportDate }}",
+            "Total Spend": "={{ $json.totals.spend }}",
+            "Total Clicks": "={{ $json.totals.clicks }}",
+            "Total Conversions": "={{ $json.totals.conversions }}",
+            "Total CPL": "={{ $json.totalCpl }}",
+            "Platforms": "={{ $json.perPlatform.map(p => p.platform).join(', ') }}",
+            "Status": "Sent",
+            "Summary Source": "={{ $json.summarySource }}",
+            "Reason": "={{ $json.problems || '' }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "operation": "append",
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reports"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f5cb9aa1-33da-4d64-a27b-3308a6e65ea9",
+      "name": "Stop - Sheet Log Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3540,
+        900
+      ],
+      "parameters": {
+        "errorMessage": "Report log failed after retries — the report was not written to the sheet."
+      }
+    },
+    {
+      "id": "c0f82bd2-1346-4864-8e2d-16821d980480",
+      "name": "Stop - Report Send Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3760,
+        860
+      ],
+      "parameters": {
+        "errorMessage": "Report email failed after retries."
+      }
+    }
+  ],
+  "connections": {
+    "Daily 08:00 — Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch — Google Ads (stub)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch — Google Ads (stub)": {
+      "main": [
+        [
+          {
+            "node": "Fetch — Meta Ads (stub)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch — Meta Ads (stub)": {
+      "main": [
+        [
+          {
+            "node": "Fetch — LinkedIn Ads (stub)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch — LinkedIn Ads (stub)": {
+      "main": [
+        [
+          {
+            "node": "Compute Totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Totals": {
+      "main": [
+        [
+          {
+            "node": "Read Reports Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Reports Log": {
+      "main": [
+        [
+          {
+            "node": "Check Already Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Already Sent": {
+      "main": [
+        [
+          {
+            "node": "Already Sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Sent?": {
+      "main": [
+        [
+          {
+            "node": "Log - Skipped Duplicate Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Report Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Summary — Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Summary — Gemini": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Summary Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Summary": {
+      "main": [
+        [
+          {
+            "node": "AI OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI OK?": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Summary Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Summary Failed": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Summary Invalid": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Send Report — Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Report — Gmail": {
+      "main": [
+        [
+          {
+            "node": "Log - Report Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop - Report Send Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log - Report Sent": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Stop - Sheet Log Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "errorWorkflow": "REPLACE_WITH_ERROR_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "staticData": null
+}

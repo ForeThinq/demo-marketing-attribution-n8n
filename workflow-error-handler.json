@@ -1,0 +1,57 @@
+{
+  "name": "Error Handler — Marketing Attribution Alerts (Forethinq Labs)",
+  "nodes": [
+    {
+      "id": "74f56375-e6a9-4dbf-94c5-a95532ea0342",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b1f6709f-77a9-443d-b836-583311f2eee5",
+      "name": "Failure Alert — Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "emailType": "text",
+        "message": "=One of the Marketing Attribution + Lead Engine workflows hit an error. No lead or report should be lost: check the failed execution and re-run it after fixing the cause.\n\nWorkflow: {{ $json.workflow.name }}\nFailed node: {{ $json.execution.lastNodeExecuted }}\nError: {{ $json.execution.error.message }}\nExecution: {{ $json.execution.url }}",
+        "operation": "send",
+        "options": {},
+        "resource": "message",
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=⚠️ Marketing Attribution workflow failed — check n8n"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Failure Alert — Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null
+}

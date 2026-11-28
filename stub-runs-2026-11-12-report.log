@@ -1,0 +1,91 @@
+
+##### DAILY AD REPORT — import shipped file as-is
+  workflow-daily-ad-report.json: rc=0 id=rPjtixBvG8CTC65o cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+
+##### R1 happy (all 3 platforms, Gemini stubbed)
+  import rc=0 id=zxHmshHD5To9ci5W cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Fetch — Google Ads (stub), Fetch — Meta Ads (stub), Fetch — LinkedIn Ads (stub), Compute Totals, Read Reports Log, Check Already Sent, Already Sent?, Build Report Prompt, AI Summary — Gemini, Parse AI Summary, AI OK?, Build Report, Send Report — Gmail, Log - Report Sent
+  LOG-REPORT-SENT -> {'reportDate': '2026-11-12', 'totals': {'spend': 2530.5, 'clicks': 948, 'conversions': 45}, 'totalCpl': 56.23, 'summarySource': 'ai'}
+  REPORT TEXT:
+Daily ad report - 2026-11-12
+
+Yesterday you spent ₹2530.50 across 3 platforms for 45 leads at ₹56.23 per lead. Meta Ads was cheapest at ₹39.09 per lead.
+
+Totals: spend ₹2530.50, clicks 948, conversions 45, cost per lead ₹56.23.
+
+| Platform | Spend | Clicks | Conversions | Cost per lead |
+| --- | --- | --- | --- | --- |
+| Google Ads | ₹1240.50 | 312 | 18 | ₹68.92 |
+| Meta Ads | ₹860.00 | 540 | 22 | ₹39.09 |
+| LinkedIn Ads | ₹430.00 | 96 | 5 | ₹86.00 |
+
+
+  send stub ran: True
+
+##### R2 one platform down (Meta unavailable)
+  import rc=0 id=Q8RQ4VCrqKgSwyza cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Fetch — Google Ads (stub), Fetch — Meta Ads (stub), Fetch — LinkedIn Ads (stub), Compute Totals, Read Reports Log, Check Already Sent, Already Sent?, Build Report Prompt, AI Summary — Gemini, Parse AI Summary, AI OK?, Build Report, Send Report — Gmail, Log - Report Sent
+  LOG-REPORT-SENT -> {'totals': {'spend': 1670.5, 'clicks': 408, 'conversions': 23}, 'totalCpl': 72.63, 'unavailable': ['Meta Ads (API timeout (simulated))']}
+  REPORT TEXT:
+Daily ad report - 2026-11-12
+
+Yesterday you spent ₹1670.50 across 2 platforms for 23 leads at ₹72.63 per lead. Meta Ads did not report today. Google Ads was cheapest at ₹68.92 per lead.
+
+Totals: spend ₹1670.50, clicks 408, conversions 23, cost per lead ₹72.63.
+
+| Platform | Spend | Clicks | Conversions | Cost per lead |
+| --- | --- | --- | --- | --- |
+| Google Ads | ₹1240.50 | 312 | 18 | ₹68.92 |
+| LinkedIn Ads | ₹430.00 | 96 | 5 | ₹86.00 |
+
+Not reported today (excluded from totals): Meta Ads (API timeout (simulated)).
+
+
+##### R3 AI failure (real HTTP node, placeholder key) — fallback summary, report still sent
+  import rc=0 id=pwMfSGWsFKF3MAYg cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Fetch — Google Ads (stub), Fetch — Meta Ads (stub), Fetch — LinkedIn Ads (stub), Compute Totals, Read Reports Log, Check Already Sent, Already Sent?, Build Report Prompt, AI Summary — Gemini, Mark Summary Failed, Build Report, Send Report — Gmail, Log - Report Sent
+  LOG-REPORT-SENT -> {'totals': {'spend': 2530.5, 'clicks': 948, 'conversions': 45}, 'summarySource': 'fallback'}
+  REPORT TEXT:
+Daily ad report - 2026-11-12
+
+AI summary unavailable today - the figures below are computed from the ad platforms and are unaffected.
+
+Totals: spend ₹2530.50, clicks 948, conversions 45, cost per lead ₹56.23.
+
+| Platform | Spend | Clicks | Conversions | Cost per lead |
+| --- | --- | --- | --- | --- |
+| Google Ads | ₹1240.50 | 312 | 18 | ₹68.92 |
+| Meta Ads | ₹860.00 | 540 | 22 | ₹39.09 |
+| LinkedIn Ads | ₹430.00 | 96 | 5 | ₹86.00 |
+
+
+Note: the AI summary was unavailable or failed validation (AI summary call failed after retries: 400 - "{\n  \"error\": {\n    \"code\": 400,\n    \"message\": \"API key not valid. Please pass a valid API key.\",\n    \"status\": \"INVALID_ARGUMENT\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"API_KEY_INVALID\",\n       ); the figures above are computed in code and unaffected.
+  send stub ran: True
+
+##### R4 already sent today — no second send
+  import rc=0 id=Wf2CkBbTjgXVAUvt cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Fetch — Google Ads (stub), Fetch — Meta Ads (stub), Fetch — LinkedIn Ads (stub), Compute Totals, Read Reports Log, Check Already Sent, Already Sent?, Log - Skipped Duplicate Report
+  skipped-log ran: True | send stub ran: False | AI summary ran: False
+
+##### R5 bad AI summary (invented figure) — fallback, report still sent
+  import rc=0 id=xkwa8XlVhZBMel1N cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Fetch — Google Ads (stub), Fetch — Meta Ads (stub), Fetch — LinkedIn Ads (stub), Compute Totals, Read Reports Log, Check Already Sent, Already Sent?, Build Report Prompt, AI Summary — Gemini, Parse AI Summary, AI OK?, Mark Summary Invalid, Build Report, Send Report — Gmail, Log - Report Sent
+  LOG-REPORT-SENT -> {'summarySource': 'fallback', 'problems': 'Summary states a money figure that is not in the computed figures: 9999; Summary states a number that is not in the computed figures: 9999'}
+  invalid-marker ran: True | send stub ran: True

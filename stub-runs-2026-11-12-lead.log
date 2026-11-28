@@ -1,0 +1,70 @@
+
+##### LEAD INTAKE — import shipped files as-is
+  workflow-lead-intake.json: rc=0 id=k4TjCC27S1JAxNnu cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  workflow-error-handler.json: rc=0 id=8oK5L7AV0kSHSb1f cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+
+##### L1 happy new lead (Gemini stubbed, Sheets/Gmail stubbed)
+  import rc=0 id=e4OLUJJ4A5GvEDVJ cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Read Existing Leads, Dedupe Check, Duplicate?, Read Reps, Read Assignment Log, Assign Rep, Build AI Prompt, AI Classify — Gemini, Parse AI Result, AI OK?, Log - New Lead, Log - Assignment, Alert Assigned Rep — Gmail
+  LOG-NEW-LEAD -> {'name': 'Priya Sharma', 'status': 'Assigned', 'assignedRep': 'Ananya Rao', 'intent': 'buying', 'quality': 'hot'}
+  assignment stub ran: True | rep alert stub ran: True
+  AI classify ran: True | needs-review ran: False
+
+##### L2 invalid (no name, no phone, no email)
+  import rc=0 id=yk9IRtV6kRWPttun cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Log - Invalid Lead
+  LOG-INVALID -> {'valid': False, 'invalid_reason': 'missing name; missing phone and email'}
+
+##### L3 duplicate (existing row with same phone)
+  import rc=0 id=rf6MviCyCoMPCjHe cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Read Existing Leads, Dedupe Check, Duplicate?, Log - Duplicate Lead
+  LOG-DUPLICATE -> {'isDuplicate': True, 'duplicate_reason': 'Duplicate submission - a lead with this phone already exists in the sheet'}
+  AI classify ran: False | assign ran: False
+
+##### L4 AI failure (real HTTP node, placeholder key)
+  import rc=0 id=bHh9L1dgaAsu4gD6 cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Read Existing Leads, Dedupe Check, Duplicate?, Read Reps, Read Assignment Log, Assign Rep, Build AI Prompt, AI Classify — Gemini, Mark Needs Review - AI Call Failed, Needs-Review Record, Log - Needs Review, Needs-Review Alert — Gmail
+  LOG-NEEDS-REVIEW -> {'status': 'Needs Review', 'intent': '', 'quality': '', 'ai_ok': False} | reason: AI classify call failed after retries: 400 - "{\n  \"error\": {\n    \"code\": 400,\n    \"message\": \"API key not valid. Please pass a valid API key.\",\n    \"status\": \"INVALID_ARGUMENT\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"API_KEY_INVALID\",\n       
+  alert stub ran: True | lead logged as Assigned: False
+
+##### L5 bad AI output (intent outside the allowed list)
+  import rc=0 id=ilpzhY2mDS8kjKoZ cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Read Existing Leads, Dedupe Check, Duplicate?, Read Reps, Read Assignment Log, Assign Rep, Build AI Prompt, AI Classify — Gemini, Parse AI Result, AI OK?, Mark Needs Review - Bad AI Output, Needs-Review Record, Log - Needs Review, Needs-Review Alert — Gmail
+  LOG-NEEDS-REVIEW -> {'status': 'Needs Review', 'intent': '', 'quality': 'hot'} | reason: AI result failed validation: AI intent not in allowed list: "urgent"
+  bad-output marker ran: True
+
+##### L6 injection text in the lead message (prompt structure check)
+  import rc=0 id=epnMrVhiv8qfFu2K cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Read Existing Leads, Dedupe Check, Duplicate?, Read Reps, Read Assignment Log, Assign Rep, Build AI Prompt, AI Classify — Gemini, Parse AI Result, AI OK?, Log - New Lead, Log - Assignment, Alert Assigned Rep — Gmail
+  prompt has markers: True | message inside markers: True | data-not-commands rule present: True
+  LOG-NEW-LEAD -> {'intent': 'enquiry', 'quality': 'cold'}
+
+##### L7 weighted round-robin: Ananya already has 1, Rohan 0 -> Rohan wins
+  import rc=0 id=0wCTXXUPHGIkM1So cense SDK] Skipping renewal on init: license cert is not initialized
+Importing 1 workflows...
+Succes
+  execution error: None
+  nodes ran: Manual Trigger, Seed Test Input, Validate & Normalize, Valid?, Read Existing Leads, Dedupe Check, Duplicate?, Read Reps, Read Assignment Log, Assign Rep, Build AI Prompt, AI Classify — Gemini, Parse AI Result, AI OK?, Log - New Lead, Log - Assignment, Alert Assigned Rep — Gmail
+  LOG-NEW-LEAD -> {'assignedRep': 'Rohan Khanna', 'repWeight': 2, 'repNewCount': 1}
